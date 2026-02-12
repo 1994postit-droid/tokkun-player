@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>とっくんの動画プレーヤー</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    background: #1a1a2e;
+    color: #fff;
+    min-height: 100vh;
+  }
+  h1 {
+    text-align: center;
+    padding: 24px 16px 8px;
+    font-size: 1.5rem;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    padding: 16px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .card {
+    background: #16213e;
+    border-radius: 16px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.2s;
+  }
+  .card:active { transform: scale(0.97); }
+  .card img {
+    width: 100%;
+    aspect-ratio: 16/9;
+    object-fit: cover;
+    display: block;
+  }
+  .card .info {
+    padding: 12px 16px;
+  }
+  .card .info .icon { margin-right: 6px; }
+  .card .info .title { font-weight: 600; font-size: 1rem; }
+  .card .info .duration {
+    font-size: 0.85rem;
+    color: #888;
+    margin-top: 4px;
+  }
+
+  /* --- プレーヤー画面 --- */
+  .player-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #000;
+    z-index: 100;
+    flex-direction: column;
+  }
+  .player-overlay.active { display: flex; }
+  .player-overlay .toolbar {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    background: #111;
+  }
+  .player-overlay .toolbar button {
+    background: none;
+    border: none;
+    color: #fff;
+    font-size: 1.2rem;
+    cursor: pointer;
+    padding: 8px 12px;
+  }
+  .player-overlay .toolbar .now-playing {
+    flex: 1;
+    text-align: center;
+    font-size: 0.95rem;
+    color: #ccc;
+  }
+  .player-wrap {
+    flex: 1;
+    position: relative;
+    background: #000;
+  }
+  .player-wrap iframe {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    border: none;
+  }
+  /* 動画終了後の関連動画を隠すオーバーレイ */
+  .end-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.92);
+    z-index: 10;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .end-overlay.active { display: flex; }
+  .end-overlay button {
+    padding: 14px 32px;
+    border-radius: 12px;
+    border: none;
+    font-size: 1.1rem;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .btn-replay { background: #e50914; color: #fff; }
+  .btn-back { background: #333; color: #fff; }
+</style>
+</head>
+<body>
+
+<h1>📺 とっくんの動画プレーヤー</h1>
+
+<div class="cards" id="cards"></div>
+
+<!-- プレーヤー画面 -->
+<div class="player-overlay" id="player">
+  <div class="toolbar">
+    <button onclick="closePlayer()">✕ もどる</button>
+    <span class="now-playing" id="nowPlaying"></span>
+  </div>
+  <div class="player-wrap">
+    <iframe id="ytframe" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+    <div class="end-overlay" id="endOverlay">
+      <p style="font-size:1.2rem">おわり 🎬</p>
+      <button class="btn-replay" onclick="replay()">もういちど見る</button>
+      <button class="btn-back" onclick="closePlayer()">えらぶ画面にもどる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const videos = [
+  { id: '-9YVmrLW2iQ', title: 'ルンバ CM', icon: '🧹', duration: '0:31', sec: 31 },
+  { id: '55G4YHe_g6o', title: 'アンパンマン ボールプール', icon: '🎾', duration: '12:15', sec: 735 },
+  { id: 'V1LAcVttQxk', title: 'ジャンボリミッキー！', icon: '🏰', duration: '16:17', sec: 977 },
+  { id: 'r7Qnil34QiA', title: 'セルフ洗車機', icon: '🚗', duration: '9:22', sec: 562 },
+];
+
+let currentVideo = null;
+let endTimer = null;
+
+// カード描画
+const cardsEl = document.getElementById('cards');
+videos.forEach(v => {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.onclick = () => openPlayer(v);
+  card.innerHTML = `
+    <img src="https://img.youtube.com/vi/${v.id}/hqdefault.jpg" alt="${v.title}">
+    <div class="info">
+      <div class="title"><span class="icon">${v.icon}</span>${v.title}</div>
+      <div class="duration">${v.duration}</div>
+    </div>`;
+  cardsEl.appendChild(card);
+});
+
+function openPlayer(v) {
+  currentVideo = v;
+  document.getElementById('nowPlaying').textContent = v.icon + ' ' + v.title;
+  document.getElementById('endOverlay').classList.remove('active');
+  // rel=0, modestbranding, 自動再生, コントロール最小化
+  document.getElementById('ytframe').src =
+    `https://www.youtube.com/embed/${v.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=0`;
+  document.getElementById('player').classList.add('active');
+
+  // 動画終了タイミングでオーバーレイ表示（余裕を持って +2秒）
+  clearTimeout(endTimer);
+  endTimer = setTimeout(() => {
+    document.getElementById('endOverlay').classList.add('active');
+  }, (v.sec + 2) * 1000);
+}
+
+function closePlayer() {
+  document.getElementById('player').classList.remove('active');
+  document.getElementById('ytframe').src = '';
+  clearTimeout(endTimer);
+}
+
+function replay() {
+  if (currentVideo) openPlayer(currentVideo);
+}
+</script>
+</body>
+</html>
